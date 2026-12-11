@@ -1,0 +1,1940 @@
+-- // MARCY PRODUCTS // URBAN RELOAD EDITION (RISK TAGS + INFINITE CAR SPAWNER + WEAPON/ITEM SPAWNER) // --
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPack = game:GetService("StarterPack")
+local Lighting = game:GetService("Lighting")
+
+local STANDARD_KEY = "marcyurban46554576"
+local PREMIUM_KEY = "marcypremium45546765465565656546"
+local DISCORD_INVITE = "https://discord.gg/v4fCwnXbkX"
+
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    LocalPlayer = Players.LocalPlayer
+end
+
+local Camera = Workspace.CurrentCamera
+
+local okEnv, Env = pcall(function() return getgenv() end)
+if not okEnv or type(Env) ~= "table" then Env = _G end
+
+if type(Env.MARCY_UR_Cleanup) == "function" then
+    pcall(Env.MARCY_UR_Cleanup)
+end
+
+local Config = {
+    MenuOpen = true,
+    ToggleKey = Enum.KeyCode.Insert,
+    UnloadKey = Enum.KeyCode.Delete,
+    ActiveTab = "Camlock",
+
+    -- Camlock
+    CamlockEnabled = true,
+    CamlockHoldKey = Enum.UserInputType.MouseButton2,
+    CamlockSticky = true,
+    CamlockTeamCheck = true,
+    CamlockWallCheck = true,
+    IgnoreVehicleGlass = true,
+    CamlockFOV = 180,
+    CamlockSmoothness = 0.45,
+    CamlockTargetBone = "Head",
+    CamlockPrediction = 0.03,
+    ShowFOVCircle = true,
+
+    -- Silent Aim (Prémium)
+    SilentAimEnabled = true,
+    SilentAimFOV = 150,
+    SilentAimTargetBone = "Head",
+    SilentAimTeamCheck = true,
+    SilentAimWallCheck = false,
+    IgnoreSilentGlass = true,
+    SilentAimHitChance = 100,
+    SilentAimPrediction = 0.03,
+    ShowSilentFOV = true,
+
+    -- Prémium extrák
+    HitboxExpand = false,
+    HitboxSize = 4.5,
+    AutoPriorityClosest = true,
+
+    -- Spawner (Kocsi & Fegyver/Item)
+    SelectedCarName = "Auto-Detect",
+    InfiniteCarLoop = false,
+    CarSpawnInterval = 0.45,
+    CarSpawnOffset = 10,
+    SelectedWeaponName = "Auto-Detect",
+    SpawnAllWeaponsLoop = false,
+
+    -- ESP & Customization
+    ESPEnabled = true,
+    ESPEnemiesOnly = true,
+    ESPBox = true,
+    ESPBoxStyle = "Full",
+    ESPHealthBar = true,
+    ESPName = true,
+    ESPDistance = true,
+    ESPSkeleton = true,
+    ESPTracers = true,
+    TracerOrigin = "Bottom",
+    ESPChams = false,
+    ESPMaxDistance = 950,
+    ESPTextSize = 11,
+    EnemyColorPreset = "Crimson",
+    TeamColorPreset = "Mint",
+    SkeletonColorPreset = "White",
+
+    -- Custom Skin Override (csak ha nem Default)
+    CustomWeaponSkin = "Default",
+    CustomCharSkin = "Default",
+    CustomFOV = 85,
+
+    -- Mozgás
+    SpeedEnabled = false,
+    WalkSpeed = 28,
+    JumpEnabled = false,
+    JumpPower = 68,
+    InfiniteJump = false
+}
+
+local Theme = {
+    Bg = Color3.fromRGB(22, 20, 30),
+    Sidebar = Color3.fromRGB(16, 15, 23),
+    Card = Color3.fromRGB(32, 29, 44),
+    Border = Color3.fromRGB(64, 58, 86),
+    Accent = Color3.fromRGB(196, 96, 235),
+    AccentBlue = Color3.fromRGB(78, 175, 255),
+    Gold = Color3.fromRGB(255, 198, 78),
+    Text = Color3.fromRGB(244, 242, 252),
+    SubText = Color3.fromRGB(160, 155, 180),
+    Off = Color3.fromRGB(58, 54, 74),
+    Enemy = Color3.fromRGB(235, 95, 130),
+    Team = Color3.fromRGB(95, 220, 165),
+    Green = Color3.fromRGB(95, 225, 135),
+    Red = Color3.fromRGB(240, 85, 115),
+    Orange = Color3.fromRGB(255, 145, 65),
+    Skeleton = Color3.fromRGB(245, 245, 255)
+}
+
+local RiskStyles = {
+    SAFE = { Tag = "[SAFE]", Color = Theme.Green },
+    MEDIUM = { Tag = "[MEDIUM RISK]", Color = Theme.AccentBlue },
+    HIGH = { Tag = "[HIGH RISK]", Color = Theme.Orange },
+    EXTREME = { Tag = "[EXTREME RISK]", Color = Theme.Red }
+}
+
+local EnemyPresets = {
+    Crimson = Color3.fromRGB(235, 95, 130),
+    NeonPink = Color3.fromRGB(255, 72, 205),
+    Amber = Color3.fromRGB(255, 165, 65)
+}
+
+local TeamPresets = {
+    Mint = Color3.fromRGB(95, 220, 165),
+    SkyBlue = Color3.fromRGB(80, 190, 255),
+    Lime = Color3.fromRGB(150, 240, 95)
+}
+
+local SkeletonPresets = {
+    White = Color3.fromRGB(245, 245, 255),
+    Cyan = Color3.fromRGB(85, 225, 255),
+    Violet = Color3.fromRGB(210, 120, 255)
+}
+
+local function GetEnemyColor() return EnemyPresets[Config.EnemyColorPreset] or Theme.Enemy end
+local function GetTeamColor() return TeamPresets[Config.TeamColorPreset] or Theme.Team end
+local function GetSkeletonColor() return SkeletonPresets[Config.SkeletonColorPreset] or Theme.Skeleton end
+
+local Connections = {}
+local SpawnedInstances = {}
+local Unloaded = false
+local Authenticated = false
+local IsPremium = false
+
+local function AddConn(c)
+    if c then table.insert(Connections, c) end
+    return c
+end
+
+local function Create(cls, props, parent)
+    local inst = Instance.new(cls)
+    if props then
+        for k, v in pairs(props) do
+            if k ~= "Parent" then
+                pcall(function() inst[k] = v end)
+            end
+        end
+    end
+    if parent then inst.Parent = parent end
+    return inst
+end
+
+local function Corner(inst, r)
+    return Create("UICorner", { CornerRadius = UDim.new(0, r or 8) }, inst)
+end
+
+local function Stroke(inst, col, th)
+    return Create("UIStroke", {
+        Color = col or Theme.Border,
+        Thickness = th or 1,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    }, inst)
+end
+
+local function Grad(inst, c1, c2, rot)
+    return Create("UIGradient", {
+        Color = ColorSequence.new(c1, c2),
+        Rotation = rot or 0
+    }, inst)
+end
+
+local function Tween(inst, props, dur)
+    if not inst then return end
+    pcall(function()
+        TweenService:Create(inst, TweenInfo.new(dur or 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+    end)
+end
+
+local function MakeDraggable(frame)
+    local dragging, dragInput, dragStart, startPos
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    frame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement then dragInput = input end
+    end)
+    AddConn(UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            Tween(frame, {
+                Position = UDim2.new(
+                    startPos.X.Scale, startPos.X.Offset + delta.X,
+                    startPos.Y.Scale, startPos.Y.Offset + delta.Y
+                )
+            }, 0.05)
+        end
+    end))
+end
+
+local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+if PlayerGui then
+    local old = PlayerGui:FindFirstChild("MARCY_UrbanReload")
+    if old then old:Destroy() end
+end
+
+local ScreenGui = Create("ScreenGui", {
+    Name = "MARCY_UrbanReload",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    DisplayOrder = 999
+}, PlayerGui)
+
+-- // 0. KEY SYSTEM ABLAK // --
+local KeyFrame = Create("Frame", {
+    Size = UDim2.new(0, 436, 0, 266),
+    Position = UDim2.new(0.5, -218, 0.5, -133),
+    BackgroundColor3 = Theme.Sidebar,
+    BorderSizePixel = 0,
+    Visible = true,
+    ZIndex = 60
+}, ScreenGui)
+Corner(KeyFrame, 14)
+local KeyStroke = Stroke(KeyFrame, Theme.Accent, 2)
+Grad(KeyStroke, Theme.Accent, Theme.AccentBlue, 30)
+MakeDraggable(KeyFrame)
+
+local KeyBrand = Create("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 28),
+    Position = UDim2.new(0, 12, 0, 14),
+    BackgroundTransparency = 1,
+    Text = "MARCY PRODUCTS",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBlack,
+    TextSize = 20,
+    ZIndex = 62
+}, KeyFrame)
+Grad(KeyBrand, Theme.Accent, Theme.AccentBlue, 0)
+
+Create("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 16),
+    Position = UDim2.new(0, 12, 0, 40),
+    BackgroundTransparency = 1,
+    Text = "URBAN RELOAD // KEY AUTHENTICATION",
+    TextColor3 = Theme.SubText,
+    Font = Enum.Font.GothamBold,
+    TextSize = 10,
+    ZIndex = 62
+}, KeyFrame)
+
+local KeyBox = Create("TextBox", {
+    Size = UDim2.new(1, -48, 0, 36),
+    Position = UDim2.new(0, 24, 0, 66),
+    BackgroundColor3 = Theme.Card,
+    Text = "",
+    PlaceholderText = "Írd be a standard vagy prémium kulcsot...",
+    PlaceholderColor3 = Theme.SubText,
+    TextColor3 = Theme.Text,
+    Font = Enum.Font.GothamSemibold,
+    TextSize = 12,
+    ClearTextOnFocus = false,
+    ZIndex = 62
+}, KeyFrame)
+Corner(KeyBox, 8)
+Stroke(KeyBox, Theme.Border, 1.2)
+
+local KeyStatus = Create("TextLabel", {
+    Size = UDim2.new(1, -48, 0, 18),
+    Position = UDim2.new(0, 24, 0, 108),
+    BackgroundTransparency = 1,
+    Text = "Kulcs beszerzése: " .. DISCORD_INVITE,
+    TextColor3 = Theme.AccentBlue,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 62
+}, KeyFrame)
+
+local SubmitKeyBtn = Create("TextButton", {
+    Size = UDim2.new(1, -48, 0, 36),
+    Position = UDim2.new(0, 24, 0, 134),
+    BackgroundColor3 = Theme.Accent,
+    Text = "BELÉPÉS (VERIFY KEY)",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBlack,
+    TextSize = 12,
+    AutoButtonColor = false,
+    ZIndex = 62
+}, KeyFrame)
+Corner(SubmitKeyBtn, 8)
+
+local CopyDiscordBtn = Create("TextButton", {
+    Size = UDim2.new(1, -48, 0, 32),
+    Position = UDim2.new(0, 24, 0, 178),
+    BackgroundColor3 = Theme.Card,
+    Text = "DISCORD MEGHÍVÓ MÁSOLÁSA (" .. DISCORD_INVITE .. ")",
+    TextColor3 = Theme.Gold,
+    Font = Enum.Font.GothamBold,
+    TextSize = 10,
+    AutoButtonColor = false,
+    ZIndex = 62
+}, KeyFrame)
+Corner(CopyDiscordBtn, 8)
+Stroke(CopyDiscordBtn, Theme.Gold, 1)
+
+CopyDiscordBtn.MouseButton1Click:Connect(function()
+    local copied = false
+    if type(setclipboard) == "function" then
+        pcall(function() setclipboard(DISCORD_INVITE) copied = true end)
+    elseif type(toclipboard) == "function" then
+        pcall(function() toclipboard(DISCORD_INVITE) copied = true end)
+    end
+    if copied then
+        KeyStatus.Text = "Discord link másolva: " .. DISCORD_INVITE
+        KeyStatus.TextColor3 = Theme.Green
+    else
+        KeyStatus.Text = "Link: " .. DISCORD_INVITE
+        KeyStatus.TextColor3 = Theme.Gold
+    end
+end)
+
+-- // 1. VILLOGÓ MARCY PRODUCTS BETÖLTŐ // --
+local LoaderFrame = Create("Frame", {
+    Size = UDim2.new(0, 440, 0, 200),
+    Position = UDim2.new(0.5, -220, 0.5, -100),
+    BackgroundColor3 = Theme.Sidebar,
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 50
+}, ScreenGui)
+Corner(LoaderFrame, 14)
+local LoaderStroke = Stroke(LoaderFrame, Theme.Accent, 2)
+Grad(LoaderStroke, Theme.Accent, Theme.AccentBlue, 25)
+
+local FlashTitle = Create("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 40),
+    Position = UDim2.new(0, 12, 0, 26),
+    BackgroundTransparency = 1,
+    Text = "MARCY PRODUCTS",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBlack,
+    TextSize = 27,
+    ZIndex = 52
+}, LoaderFrame)
+local FlashTitleGrad = Grad(FlashTitle, Theme.Accent, Theme.AccentBlue, 0)
+
+local LoaderSub = Create("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 18),
+    Position = UDim2.new(0, 12, 0, 70),
+    BackgroundTransparency = 1,
+    Text = "URBAN RELOAD // SPAWNER, SILENT AIM & ESP",
+    TextColor3 = Theme.SubText,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    ZIndex = 52
+}, LoaderFrame)
+
+local BarBg = Create("Frame", {
+    Size = UDim2.new(1, -60, 0, 10),
+    Position = UDim2.new(0, 30, 0, 112),
+    BackgroundColor3 = Theme.Card,
+    BorderSizePixel = 0,
+    ZIndex = 52
+}, LoaderFrame)
+Corner(BarBg, 5)
+
+local BarFill = Create("Frame", {
+    Size = UDim2.new(0.05, 0, 1, 0),
+    BackgroundColor3 = Color3.new(1, 1, 1),
+    BorderSizePixel = 0,
+    ZIndex = 53
+}, BarBg)
+Corner(BarFill, 5)
+Grad(BarFill, Theme.Accent, Theme.AccentBlue, 0)
+
+local LoaderPct = Create("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 20),
+    Position = UDim2.new(0, 12, 0, 134),
+    BackgroundTransparency = 1,
+    Text = "0%",
+    TextColor3 = Theme.SubText,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11,
+    ZIndex = 52
+}, LoaderFrame)
+
+-- // 2. FOV KÖRÖK // --
+local CamFOVFrame = Create("Frame", {
+    Size = UDim2.new(0, Config.CamlockFOV * 2, 0, Config.CamlockFOV * 2),
+    Position = UDim2.new(0.5, -Config.CamlockFOV, 0.5, -Config.CamlockFOV),
+    BackgroundTransparency = 1,
+    Visible = false,
+    ZIndex = 5
+}, ScreenGui)
+Corner(CamFOVFrame, 999)
+local CamFOVStroke = Stroke(CamFOVFrame, Theme.Accent, 1.5)
+Grad(CamFOVStroke, Theme.Accent, Theme.AccentBlue, 0)
+
+local SilentFOVFrame = Create("Frame", {
+    Size = UDim2.new(0, Config.SilentAimFOV * 2, 0, Config.SilentAimFOV * 2),
+    Position = UDim2.new(0.5, -Config.SilentAimFOV, 0.5, -Config.SilentAimFOV),
+    BackgroundTransparency = 1,
+    Visible = false,
+    ZIndex = 5
+}, ScreenGui)
+Corner(SilentFOVFrame, 999)
+Stroke(SilentFOVFrame, Theme.Gold, 1.4)
+
+-- // 3. FŐ MENÜ // --
+local MainFrame = Create("Frame", {
+    Size = UDim2.new(0, 780, 0, 500),
+    Position = UDim2.new(0.5, -390, 0.5, -250),
+    BackgroundColor3 = Theme.Bg,
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 10
+}, ScreenGui)
+Corner(MainFrame, 12)
+local MainStroke = Stroke(MainFrame, Theme.Border, 1.4)
+Grad(MainStroke, Theme.Accent, Theme.AccentBlue, 35)
+MakeDraggable(MainFrame)
+
+local Sidebar = Create("Frame", {
+    Size = UDim2.new(0, 195, 1, 0),
+    BackgroundColor3 = Theme.Sidebar,
+    BorderSizePixel = 0,
+    ZIndex = 11
+}, MainFrame)
+Corner(Sidebar, 12)
+
+local BrandLbl = Create("TextLabel", {
+    Size = UDim2.new(1, -20, 0, 24),
+    Position = UDim2.new(0, 14, 0, 14),
+    BackgroundTransparency = 1,
+    Text = "MARCY PRODUCTS",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBlack,
+    TextSize = 14,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 12
+}, Sidebar)
+Grad(BrandLbl, Theme.Accent, Theme.AccentBlue, 0)
+
+local TierBadge = Create("TextLabel", {
+    Size = UDim2.new(1, -20, 0, 16),
+    Position = UDim2.new(0, 14, 0, 38),
+    BackgroundTransparency = 1,
+    Text = "URBAN RELOAD // STANDARD",
+    TextColor3 = Theme.AccentBlue,
+    Font = Enum.Font.GothamBold,
+    TextSize = 10,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 12
+}, Sidebar)
+
+local TabList = Create("Frame", {
+    Size = UDim2.new(1, -20, 0, 330),
+    Position = UDim2.new(0, 10, 0, 66),
+    BackgroundTransparency = 1,
+    ZIndex = 12
+}, Sidebar)
+Create("UIListLayout", { Padding = UDim.new(0, 5) }, TabList)
+
+Create("TextLabel", {
+    Size = UDim2.new(1, -20, 0, 28),
+    Position = UDim2.new(0, 14, 1, -36),
+    BackgroundTransparency = 1,
+    Text = "[INS] Menü  |  [DEL] Kilépés",
+    TextColor3 = Theme.SubText,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 10,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 12
+}, Sidebar)
+
+local Content = Create("Frame", {
+    Size = UDim2.new(1, -205, 1, -20),
+    Position = UDim2.new(0, 200, 0, 10),
+    BackgroundTransparency = 1,
+    ZIndex = 11
+}, MainFrame)
+
+local PageTitle = Create("TextLabel", {
+    Size = UDim2.new(1, -40, 0, 28),
+    Position = UDim2.new(0, 8, 0, 4),
+    BackgroundTransparency = 1,
+    Text = "Urban Reload — Camlock",
+    TextColor3 = Theme.Text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 17,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 12
+}, Content)
+
+local CloseBtn = Create("TextButton", {
+    Size = UDim2.new(0, 28, 0, 28),
+    Position = UDim2.new(1, -34, 0, 4),
+    BackgroundColor3 = Theme.Card,
+    Text = "X",
+    TextColor3 = Theme.Text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    AutoButtonColor = false,
+    ZIndex = 12
+}, Content)
+Corner(CloseBtn, 6)
+CloseBtn.MouseButton1Click:Connect(function()
+    Config.MenuOpen = false
+    MainFrame.Visible = false
+end)
+
+local ScrollBody = Create("ScrollingFrame", {
+    Size = UDim2.new(1, -12, 1, -44),
+    Position = UDim2.new(0, 6, 0, 38),
+    BackgroundTransparency = 1,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = Theme.Accent,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ZIndex = 12
+}, Content)
+Create("UIListLayout", { Padding = UDim.new(0, 8) }, ScrollBody)
+
+-- // UI WIDGET ÉPÍTŐK RISK JELÖLŐVEL // --
+local function AttachRiskBadge(card, riskKey)
+    local r = RiskStyles[riskKey or "SAFE"] or RiskStyles.SAFE
+    local badge = Create("TextLabel", {
+        Size = UDim2.new(0, 110, 0, 16),
+        Position = UDim2.new(1, -172, 0, 5),
+        BackgroundTransparency = 1,
+        Text = r.Tag,
+        TextColor3 = r.Color,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 15
+    }, card)
+    return badge
+end
+
+local function AddInfoCard(title, sub, col)
+    local card = Create("Frame", {
+        Size = UDim2.new(1, -6, 0, 52),
+        BackgroundColor3 = Theme.Card,
+        BorderSizePixel = 0,
+        ZIndex = 13
+    }, ScrollBody)
+    Corner(card, 8)
+    Stroke(card, col or Theme.Gold, 1.3)
+
+    Create("TextLabel", {
+        Size = UDim2.new(1, -24, 0, 18),
+        Position = UDim2.new(0, 12, 0, 6),
+        BackgroundTransparency = 1,
+        Text = title,
+        TextColor3 = col or Theme.Gold,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14
+    }, card)
+
+    Create("TextLabel", {
+        Size = UDim2.new(1, -24, 0, 18),
+        Position = UDim2.new(0, 12, 0, 26),
+        BackgroundTransparency = 1,
+        Text = sub,
+        TextColor3 = Theme.SubText,
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14
+    }, card)
+end
+
+local function AddActionButton(text, sub, btnLabel, riskKey, onClick, requiresPremium)
+    local locked = requiresPremium and not IsPremium
+    local r = RiskStyles[riskKey or "HIGH"] or RiskStyles.HIGH
+    local card = Create("Frame", {
+        Size = UDim2.new(1, -6, 0, 48),
+        BackgroundColor3 = Theme.Card,
+        BorderSizePixel = 0,
+        ZIndex = 13
+    }, ScrollBody)
+    Corner(card, 8)
+    Stroke(card, locked and Theme.Gold or r.Color, 1.1)
+
+    Create("TextLabel", {
+        Size = UDim2.new(1, -155, 0, 18),
+        Position = UDim2.new(0, 12, 0, 6),
+        BackgroundTransparency = 1,
+        Text = locked and (text .. " [PREMIUM]") or (text .. "  " .. r.Tag),
+        TextColor3 = locked and Theme.Gold or Theme.Text,
+        Font = Enum.Font.GothamSemibold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14
+    }, card)
+
+    Create("TextLabel", {
+        Size = UDim2.new(1, -155, 0, 15),
+        Position = UDim2.new(0, 12, 0, 25),
+        BackgroundTransparency = 1,
+        Text = locked and "Prémium kulccsal érhető el" or sub,
+        TextColor3 = r.Color,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14
+    }, card)
+
+    local btn = Create("TextButton", {
+        Size = UDim2.new(0, 130, 0, 28),
+        Position = UDim2.new(1, -140, 0.5, -14),
+        BackgroundColor3 = locked and Theme.Off or r.Color,
+        Text = locked and "LOCKED" or btnLabel,
+        TextColor3 = Color3.new(1, 1, 1),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 11,
+        AutoButtonColor = false,
+        ZIndex = 14
+    }, card)
+    Corner(btn, 6)
+
+    btn.MouseButton1Click:Connect(function()
+        if locked then return end
+        if onClick then onClick(btn) end
+    end)
+end
+
+local function AddToggle(text, sub, key, riskKey, onChange, requiresPremium)
+    local locked = requiresPremium and not IsPremium
+    local card = Create("Frame", {
+        Size = UDim2.new(1, -6, 0, sub and 46 or 36),
+        BackgroundColor3 = Theme.Card,
+        BorderSizePixel = 0,
+        ZIndex = 13
+    }, ScrollBody)
+    Corner(card, 8)
+    Stroke(card, locked and Theme.Gold or Theme.Border, 1)
+    AttachRiskBadge(card, riskKey)
+
+    Create("TextLabel", {
+        Size = UDim2.new(1, -180, 0, 18),
+        Position = UDim2.new(0, 12, 0, sub and 6 or 9),
+        BackgroundTransparency = 1,
+        Text = locked and (text .. " [PREMIUM]") or text,
+        TextColor3 = locked and Theme.Gold or Theme.Text,
+        Font = Enum.Font.GothamSemibold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14
+    }, card)
+
+    if sub then
+        Create("TextLabel", {
+            Size = UDim2.new(1, -75, 0, 14),
+            Position = UDim2.new(0, 12, 0, 24),
+            BackgroundTransparency = 1,
+            Text = locked and "Prémium kulccsal érhető el" or sub,
+            TextColor3 = Theme.SubText,
+            Font = Enum.Font.Gotham,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 14
+        }, card)
+    end
+
+    local switch = Create("TextButton", {
+        Size = UDim2.new(0, 40, 0, 20),
+        Position = UDim2.new(1, -52, 0.5, -10),
+        BackgroundColor3 = (not locked and Config[key]) and Theme.Accent or Theme.Off,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 14
+    }, card)
+    Corner(switch, 10)
+
+    local knob = Create("Frame", {
+        Size = UDim2.new(0, 16, 0, 16),
+        Position = (not locked and Config[key]) and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BorderSizePixel = 0,
+        ZIndex = 15
+    }, switch)
+    Corner(knob, 8)
+
+    switch.MouseButton1Click:Connect(function()
+        if locked then return end
+        Config[key] = not Config[key]
+        local st = Config[key]
+        Tween(switch, { BackgroundColor3 = st and Theme.Accent or Theme.Off }, 0.14)
+        Tween(knob, { Position = st and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8) }, 0.14)
+        if onChange then onChange(st) end
+    end)
+end
+
+local function AddSlider(text, min, max, dec, suffix, key, riskKey, onChange, requiresPremium)
+    local locked = requiresPremium and not IsPremium
+    local card = Create("Frame", {
+        Size = UDim2.new(1, -6, 0, 48),
+        BackgroundColor3 = Theme.Card,
+        BorderSizePixel = 0,
+        ZIndex = 13
+    }, ScrollBody)
+    Corner(card, 8)
+    Stroke(card, locked and Theme.Gold or Theme.Border, 1)
+
+    local r = RiskStyles[riskKey or "SAFE"] or RiskStyles.SAFE
+    Create("TextLabel", {
+        Size = UDim2.new(0.72, 0, 0, 18),
+        Position = UDim2.new(0, 12, 0, 6),
+        BackgroundTransparency = 1,
+        Text = (locked and (text .. " [PREMIUM]") or text) .. "  " .. r.Tag,
+        TextColor3 = locked and Theme.Gold or Theme.Text,
+        Font = Enum.Font.GothamSemibold,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14
+    }, card)
+
+    local fmt = "%." .. tostring(dec) .. "f" .. (suffix or "")
+    local valLbl = Create("TextLabel", {
+        Size = UDim2.new(0.24, 0, 0, 18),
+        Position = UDim2.new(0.74, -12, 0, 6),
+        BackgroundTransparency = 1,
+        Text = string.format(fmt, Config[key]),
+        TextColor3 = locked and Theme.Gold or Theme.AccentBlue,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 14
+    }, card)
+
+    local track = Create("TextButton", {
+        Size = UDim2.new(1, -24, 0, 8),
+        Position = UDim2.new(0, 12, 0, 30),
+        BackgroundColor3 = Theme.Off,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 14
+    }, card)
+    Corner(track, 4)
+
+    local initPct = math.clamp((Config[key] - min) / (max - min), 0, 1)
+    local fill = Create("Frame", {
+        Size = UDim2.new(initPct, 0, 1, 0),
+        BackgroundColor3 = locked and Theme.Gold or Theme.Accent,
+        BorderSizePixel = 0,
+        ZIndex = 15
+    }, track)
+    Corner(fill, 4)
+
+    local dragging = false
+    local function Update(x)
+        if locked then return end
+        local pct = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+        local raw = min + (max - min) * pct
+        local m = 10 ^ dec
+        local val = math.floor(raw * m + 0.5) / m
+        Config[key] = val
+        fill.Size = UDim2.new(pct, 0, 1, 0)
+        valLbl.Text = string.format(fmt, val)
+        if onChange then onChange(val) end
+    end
+
+    track.InputBegan:Connect(function(inp)
+        if not locked and inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            Update(inp.Position.X)
+        end
+    end)
+    AddConn(UserInputService.InputChanged:Connect(function(inp)
+        if dragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+            Update(inp.Position.X)
+        end
+    end))
+    AddConn(UserInputService.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end))
+end
+
+local function AddCycleButton(text, options, key, riskKey, onChange, requiresPremium)
+    local locked = requiresPremium and not IsPremium
+    local card = Create("Frame", {
+        Size = UDim2.new(1, -6, 0, 38),
+        BackgroundColor3 = Theme.Card,
+        BorderSizePixel = 0,
+        ZIndex = 13
+    }, ScrollBody)
+    Corner(card, 8)
+    Stroke(card, locked and Theme.Gold or Theme.Border, 1)
+
+    local r = RiskStyles[riskKey or "SAFE"] or RiskStyles.SAFE
+    Create("TextLabel", {
+        Size = UDim2.new(0.58, 0, 1, 0),
+        Position = UDim2.new(0, 12, 0, 0),
+        BackgroundTransparency = 1,
+        Text = (locked and (text .. " [PREMIUM]") or text) .. " " .. r.Tag,
+        TextColor3 = locked and Theme.Gold or Theme.Text,
+        Font = Enum.Font.GothamSemibold,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 14
+    }, card)
+
+    local btn = Create("TextButton", {
+        Size = UDim2.new(0.38, 0, 0, 26),
+        Position = UDim2.new(0.60, -8, 0.5, -13),
+        BackgroundColor3 = Theme.Sidebar,
+        Text = tostring(Config[key]),
+        TextColor3 = locked and Theme.Gold or Theme.Accent,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        AutoButtonColor = false,
+        ZIndex = 14
+    }, card)
+    Corner(btn, 6)
+    Stroke(btn, locked and Theme.Gold or Theme.Accent, 1)
+
+    btn.MouseButton1Click:Connect(function()
+        if locked then return end
+        local list = (type(options) == "function") and options() or options
+        if not list or #list == 0 then return end
+        local idx = 1
+        for i, opt in ipairs(list) do
+            if opt == Config[key] then idx = i break end
+        end
+        local nextVal = list[(idx % #list) + 1]
+        Config[key] = nextVal
+        btn.Text = tostring(nextVal)
+        if onChange then onChange(nextVal) end
+    end)
+end
+
+-- // KOCSI & FEGYVER / ITEM KERESÉS ÉS SPAWN LOGIKA // --
+local VehicleTemplates = {}
+local VehicleNames = { "Auto-Detect" }
+local WeaponTemplates = {}
+local WeaponNames = { "Auto-Detect" }
+local CarRemotes = {}
+local WeaponRemotes = {}
+
+local function IsVehicleModel(inst)
+    if not inst or not inst:IsA("Model") then return false end
+    if inst:FindFirstChildOfClass("Humanoid") then return false end
+    local seat = inst:FindFirstChildWhichIsA("VehicleSeat", true)
+    if seat then return true end
+    local low = string.lower(inst.Name)
+    if string.find(low, "car") or string.find(low, "veh") or string.find(low, "sedan") or string.find(low, "suv") or string.find(low, "bmw") or string.find(low, "audi") or string.find(low, "mercedes") or string.find(low, "truck") or string.find(low, "moto") or string.find(low, "bike") then
+        if inst:FindFirstChildWhichIsA("BasePart", true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function ScanGameAssets()
+    VehicleTemplates = {}
+    VehicleNames = { "Auto-Detect" }
+    WeaponTemplates = {}
+    WeaponNames = { "Auto-Detect" }
+    CarRemotes = {}
+    WeaponRemotes = {}
+
+    local seenVeh = {}
+    local seenWep = {}
+
+    local roots = { ReplicatedStorage, StarterPack, Lighting, Workspace }
+    for _, root in ipairs(roots) do
+        pcall(function()
+            for _, inst in ipairs(root:GetDescendants()) do
+                if inst:IsA("Tool") and not seenWep[inst.Name] then
+                    seenWep[inst.Name] = true
+                    WeaponTemplates[inst.Name] = inst
+                    table.insert(WeaponNames, inst.Name)
+                elseif IsVehicleModel(inst) and not seenVeh[inst.Name] and not Players:GetPlayerFromCharacter(inst) then
+                    seenVeh[inst.Name] = true
+                    VehicleTemplates[inst.Name] = inst
+                    table.insert(VehicleNames, inst.Name)
+                elseif inst:IsA("RemoteEvent") or inst:IsA("RemoteFunction") then
+                    local low = string.lower(inst.Name)
+                    if string.find(low, "car") or string.find(low, "veh") or string.find(low, "spawn") then
+                        table.insert(CarRemotes, inst)
+                    end
+                    if string.find(low, "gun") or string.find(low, "wep") or string.find(low, "weapon") or string.find(low, "item") or string.find(low, "tool") or string.find(low, "give") or string.find(low, "buy") then
+                        table.insert(WeaponRemotes, inst)
+                    end
+                end
+            end
+        end)
+    end
+end
+
+ScanGameAssets()
+
+local function SpawnSingleVehicle()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false, "Nincs karakter!" end
+
+    local spawnCF = hrp.CFrame * CFrame.new(0, 2, -Config.CarSpawnOffset)
+    local targetName = Config.SelectedCarName
+    if targetName == "Auto-Detect" and #VehicleNames > 1 then
+        targetName = VehicleNames[2]
+    end
+
+    -- 1. Próbálkozás a játék saját RemoteEvent/RemoteFunction-jével
+    for _, rem in ipairs(CarRemotes) do
+        pcall(function()
+            if rem:IsA("RemoteEvent") then
+                if targetName ~= "Auto-Detect" then
+                    rem:FireServer(targetName, spawnCF)
+                    rem:FireServer(targetName)
+                else
+                    rem:FireServer("SpawnCar", spawnCF)
+                end
+            elseif rem:IsA("RemoteFunction") then
+                if targetName ~= "Auto-Detect" then
+                    rem:InvokeServer(targetName, spawnCF)
+                end
+            end
+        end)
+    end
+
+    -- 2. Sablon modell klónozása Workspace-be
+    local template = (targetName ~= "Auto-Detect") and VehicleTemplates[targetName] or nil
+    if not template then
+        for _, m in pairs(VehicleTemplates) do
+            template = m
+            break
+        end
+    end
+
+    if template then
+        local okClone, cloned = pcall(function() return template:Clone() end)
+        if okClone and cloned then
+            cloned.Name = "MARCY_Car_" .. template.Name
+            cloned.Parent = Workspace
+            pcall(function()
+                if cloned.PrimaryPart then
+                    cloned:SetPrimaryPartCFrame(spawnCF)
+                else
+                    cloned:PivotTo(spawnCF)
+                end
+            end)
+            for _, p in ipairs(cloned:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    p.Anchored = false
+                end
+            end
+            table.insert(SpawnedInstances, cloned)
+            return true, "Spawnolva: " .. template.Name
+        end
+    end
+
+    -- 3. Fallback vezethető jármű építése, ha a játék elrejtette a sablonokat
+    local fallback = Create("Model", { Name = "MARCY_UrbanCar" }, Workspace)
+    local chassis = Create("Part", {
+        Name = "Chassis",
+        Size = Vector3.new(6, 1.4, 11),
+        CFrame = spawnCF,
+        Color = Theme.Accent,
+        Material = Enum.Material.SmoothPlastic,
+        CanCollide = true
+    }, fallback)
+    local seat = Create("VehicleSeat", {
+        Name = "DriveSeat",
+        Size = Vector3.new(2, 0.6, 2),
+        CFrame = spawnCF * CFrame.new(0, 1, 0),
+        MaxSpeed = 95,
+        Torque = 25000,
+        TurnSpeed = 1.6,
+        Color = Theme.Sidebar
+    }, fallback)
+    Create("WeldConstraint", { Part0 = chassis, Part1 = seat }, seat)
+    fallback.PrimaryPart = chassis
+    table.insert(SpawnedInstances, fallback)
+    return true, "Fallback kocsi spawnolva!"
+end
+
+local function GiveWeaponToInventory(wepName)
+    local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if not backpack then return false, "Nincs Backpack!" end
+
+    local targetName = wepName or Config.SelectedWeaponName
+    if targetName == "Auto-Detect" and #WeaponNames > 1 then
+        targetName = WeaponNames[2]
+    end
+
+    -- 1. Remote hívás kísérlete (ha a szerver adja az itemet)
+    for _, rem in ipairs(WeaponRemotes) do
+        pcall(function()
+            if rem:IsA("RemoteEvent") and targetName ~= "Auto-Detect" then
+                rem:FireServer(targetName)
+                rem:FireServer("Give", targetName)
+            elseif rem:IsA("RemoteFunction") and targetName ~= "Auto-Detect" then
+                rem:InvokeServer(targetName)
+            end
+        end)
+    end
+
+    -- 2. Tool klónozása a játék tárolóiból a Backpackbe
+    local tpl = (targetName ~= "Auto-Detect") and WeaponTemplates[targetName] or nil
+    if not tpl then
+        for _, t in pairs(WeaponTemplates) do
+            tpl = t
+            break
+        end
+    end
+
+    if tpl then
+        local ok, clone = pcall(function() return tpl:Clone() end)
+        if ok and clone then
+            clone.Parent = backpack
+            table.insert(SpawnedInstances, clone)
+            return true, "Inventory-ba rakva: " .. tpl.Name
+        end
+    end
+
+    return false, "Nem található fegyver sablon!"
+end
+
+local function GiveAllWeaponsToInventory()
+    local count = 0
+    for name, _ in pairs(WeaponTemplates) do
+        local ok = GiveWeaponToInventory(name)
+        if ok then count = count + 1 end
+    end
+    return count
+end
+
+local function ClearAllSpawned()
+    for _, inst in ipairs(SpawnedInstances) do
+        pcall(function() if inst and inst.Parent then inst:Destroy() end end)
+    end
+    SpawnedInstances = {}
+end
+
+-- // RIG, ÜVEG-SZŰRŐ & SKIN SEGÉDFÜGGVÉNYEK // --
+local function IsTeammate(plr)
+    if not LocalPlayer.Team or not plr.Team then return false end
+    return LocalPlayer.Team == plr.Team
+end
+
+local function IsGlassInstance(inst)
+    if not inst or not inst:IsA("BasePart") then return false end
+    if inst.Material == Enum.Material.Glass then return true end
+    local nameLow = string.lower(inst.Name)
+    if string.find(nameLow, "glass") or string.find(nameLow, "window") or string.find(nameLow, "windshield") or string.find(nameLow, "pane") then
+        return true
+    end
+    if inst.Transparency >= 0.45 and inst.CanCollide then
+        return true
+    end
+    return false
+end
+
+local function GetHitPart(char, bonePref)
+    if not char then return nil end
+    if bonePref and bonePref ~= "Auto" then
+        local exact = char:FindFirstChild(bonePref)
+        if exact and exact:IsA("BasePart") then return exact end
+    end
+    for _, name in ipairs({ "Head", "UpperTorso", "HumanoidRootPart", "LowerTorso" }) do
+        local p = char:FindFirstChild(name)
+        if p and p:IsA("BasePart") then return p end
+    end
+    return char.PrimaryPart
+end
+
+local SkinStyles = {
+    NeonViolet = { Color = Color3.fromRGB(196, 96, 235), Material = Enum.Material.Neon },
+    CyberCyan = { Color = Color3.fromRGB(65, 210, 255), Material = Enum.Material.Neon },
+    Gold = { Color = Color3.fromRGB(255, 200, 75), Material = Enum.Material.Neon },
+    Ghost = { Color = Color3.fromRGB(185, 215, 255), Material = Enum.Material.ForceField }
+}
+
+local function ApplyCustomSkinsOnce()
+    local charSkin = SkinStyles[Config.CustomCharSkin]
+    if charSkin and LocalPlayer.Character then
+        for _, child in ipairs(LocalPlayer.Character:GetChildren()) do
+            if child:IsA("MeshPart") and child.Name ~= "HumanoidRootPart" then
+                pcall(function()
+                    child.Material = charSkin.Material
+                    child.Color = charSkin.Color
+                end)
+            end
+        end
+    end
+
+    local wepSkin = SkinStyles[Config.CustomWeaponSkin]
+    if wepSkin and LocalPlayer.Character then
+        local tool = LocalPlayer.Character:FindFirstChildOfClass("Tool")
+        if tool then
+            for _, p in ipairs(tool:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    pcall(function()
+                        p.Material = wepSkin.Material
+                        p.Color = wepSkin.Color
+                    end)
+                end
+            end
+        end
+    end
+end
+
+local function ResetAllHitboxes()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                hrp.Size = Vector3.new(2, 2, 1)
+                hrp.Transparency = 1
+                hrp.CanCollide = false
+            end
+        end
+    end
+end
+
+local RayParams = RaycastParams.new()
+RayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function HasClearLineOfSight(part, targetChar, wallCheck, ignoreGlass)
+    if not wallCheck then return true end
+    local origin = Camera.CFrame.Position
+    local dir = part.Position - origin
+    local ignores = { LocalPlayer.Character, targetChar }
+
+    if ignoreGlass then
+        local tempParams = RaycastParams.new()
+        tempParams.FilterType = Enum.RaycastFilterType.Exclude
+        for _ = 1, 8 do
+            tempParams.FilterDescendantsInstances = ignores
+            local hit = Workspace:Raycast(origin, dir, tempParams)
+            if not hit then return true end
+            if hit.Instance and hit.Instance:IsDescendantOf(targetChar) then return true end
+            if IsGlassInstance(hit.Instance) then
+                table.insert(ignores, hit.Instance)
+            else
+                return false
+            end
+        end
+    end
+
+    RayParams.FilterDescendantsInstances = ignores
+    local hit = Workspace:Raycast(origin, dir, RayParams)
+    if not hit then return true end
+    if hit.Instance and hit.Instance:IsDescendantOf(targetChar) then return true end
+    return false
+end
+
+local function IsValidTarget(plr, part, teamCheck, wallCheck, ignoreGlass)
+    if not plr or plr == LocalPlayer or not plr.Character or not part or not part.Parent then
+        return false
+    end
+    if teamCheck and IsTeammate(plr) then
+        return false
+    end
+    local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then
+        return false
+    end
+    if not HasClearLineOfSight(part, plr.Character, wallCheck, ignoreGlass) then
+        return false
+    end
+    return true
+end
+
+local function FindBestTargetInFOV(fovRadius, bonePref, teamCheck, wallCheck, ignoreGlass)
+    local bestPart, bestPlr = nil, nil
+    local minScore = fovRadius
+    local center = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
+    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local part = GetHitPart(plr.Character, bonePref)
+            if part and IsValidTarget(plr, part, teamCheck, wallCheck, ignoreGlass) then
+                local sp, onScr = Camera:WorldToViewportPoint(part.Position)
+                if onScr and sp.Z > 0 then
+                    local d2 = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                    if d2 < minScore then
+                        local score = d2
+                        if IsPremium and Config.AutoPriorityClosest and myRoot then
+                            local dist3D = (part.Position - myRoot.Position).Magnitude
+                            score = d2 * 0.75 + math.min(dist3D * 0.2, 40)
+                        end
+                        minScore = score
+                        bestPart = part
+                        bestPlr = plr
+                    end
+                end
+            end
+        end
+    end
+    return bestPart, bestPlr
+end
+
+local ActiveSilentTargetPart = nil
+local ActiveSilentTargetPlr = nil
+local ActiveSilentPoint = nil
+
+local function RefreshSilentTarget()
+    if not IsPremium or not Config.SilentAimEnabled or Unloaded or not Authenticated then
+        ActiveSilentTargetPart = nil
+        ActiveSilentTargetPlr = nil
+        ActiveSilentPoint = nil
+        return nil
+    end
+    local part, plr = FindBestTargetInFOV(
+        Config.SilentAimFOV,
+        Config.SilentAimTargetBone,
+        Config.SilentAimTeamCheck,
+        Config.SilentAimWallCheck,
+        Config.IgnoreSilentGlass
+    )
+    ActiveSilentTargetPart = part
+    ActiveSilentTargetPlr = plr
+    if not part then
+        ActiveSilentPoint = nil
+        return nil
+    end
+    local vel = part.AssemblyLinearVelocity or Vector3.new(0, 0, 0)
+    ActiveSilentPoint = part.Position + (vel * Config.SilentAimPrediction)
+    return ActiveSilentPoint
+end
+
+local HookInstalled = false
+local OldNamecall = nil
+
+local function ShouldApplySilentOverride()
+    if not IsPremium or not Config.SilentAimEnabled or Unloaded or not Authenticated then
+        return false
+    end
+    if not ActiveSilentPoint then RefreshSilentTarget() end
+    if not ActiveSilentPoint then return false end
+    if Config.SilentAimHitChance < 100 and math.random(1, 100) > Config.SilentAimHitChance then
+        return false
+    end
+    return true
+end
+
+if type(getrawmetatable) == "function" and type(hookmetamethod) == "function" then
+    local okHook = pcall(function()
+        local mt = getrawmetatable(game)
+        if mt and type(mt.__namecall) == "function" then
+            OldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+                local method = getnamecallmethod and getnamecallmethod() or ""
+                if not Unloaded and not checkcaller() and self == Workspace and ShouldApplySilentOverride() then
+                    local args = { ... }
+                    if method == "Raycast" and typeof(args[1]) == "Vector3" and typeof(args[2]) == "Vector3" then
+                        local origin = args[1]
+                        local mag = args[2].Magnitude
+                        if mag > 0 then
+                            args[2] = (ActiveSilentPoint - origin).Unit * mag
+                            return OldNamecall(self, unpack(args))
+                        end
+                    elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist" then
+                        local ray = args[1]
+                        if typeof(ray) == "Ray" then
+                            local mag = ray.Direction.Magnitude
+                            if mag > 0 then
+                                args[1] = Ray.new(ray.Origin, (ActiveSilentPoint - ray.Origin).Unit * mag)
+                                return OldNamecall(self, unpack(args))
+                            end
+                        end
+                    end
+                end
+                return OldNamecall(self, ...)
+            end)
+            HookInstalled = true
+        end
+    end)
+    if not okHook then HookInstalled = false end
+end
+
+local function RenderPage()
+    for _, ch in ipairs(ScrollBody:GetChildren()) do
+        if not ch:IsA("UIListLayout") then ch:Destroy() end
+    end
+
+    if Config.ActiveTab == "Camlock" then
+        PageTitle.Text = "Urban Reload — Camlock"
+        AddInfoCard("KOCKÁZATI ÚTMUTATÓ", "[SAFE] Vizuális  |  [MEDIUM] Célzás/Mozgás  |  [HIGH/EXTREME] Spawner", Theme.AccentBlue)
+        AddToggle("Camlock Bekapcsolása", "RMB (jobb egérgomb) lenyomásakor rázár a célpontra", "CamlockEnabled", "MEDIUM")
+        AddToggle("Ragadós célpont (Sticky Lock)", "Tartja a kiválasztott célpontot az RMB felengedéséig", "CamlockSticky", "MEDIUM")
+        AddToggle("Csapat ellenőrzés", "Kihagyja a csapattársakat", "CamlockTeamCheck", "SAFE")
+        AddToggle("Fal ellenőrzés (Wall Check)", "Csak szabad rálátás esetén zár rá", "CamlockWallCheck", "SAFE")
+        AddToggle("Autó Üveg Átengedése", "Nem blokkolja a rázárást a kocsi ablakán/üvegén át", "IgnoreVehicleGlass", "SAFE")
+        AddToggle("FOV Kör mutatása", "Kör alakú befogási zóna középen", "ShowFOVCircle", "SAFE")
+        AddCycleButton("Célpont testrész", { "Head", "UpperTorso", "HumanoidRootPart", "Auto" }, "CamlockTargetBone", "SAFE")
+        AddSlider("FOV Méret", 40, 450, 0, " px", "CamlockFOV", "SAFE", function(v)
+            CamFOVFrame.Size = UDim2.new(0, v * 2, 0, v * 2)
+            CamFOVFrame.Position = UDim2.new(0.5, -v, 0.5, -v)
+        end)
+        AddSlider("Camlock Erősség / Simítás", 0.05, 1.0, 2, "", "CamlockSmoothness", "MEDIUM")
+        AddSlider("Előretartás (Prediction)", 0, 0.15, 3, "s", "CamlockPrediction", "MEDIUM")
+
+    elseif Config.ActiveTab == "SilentAim" then
+        PageTitle.Text = "Urban Reload — Silent Aim (Premium)"
+        if not IsPremium then
+            AddInfoCard("PRÉMIUM FUNKCIÓ — KULCS SZÜKSÉGES", "Kulcs beszerzése: " .. DISCORD_INVITE, Theme.Gold)
+        else
+            AddInfoCard(
+                HookInstalled and "SILENT AIM HOOK AKTÍV [HIGH RISK]" or "SILENT AIM KORLÁTOZOTT [MEDIUM RISK]",
+                "A szerver anti-cheat figyelheti a természetellenes fejlövés-arányt!",
+                Theme.Orange
+            )
+        end
+        AddToggle("Silent Aim Bekapcsolása", "Célpont-irányítás a Silent FOV körön belül", "SilentAimEnabled", "HIGH", nil, true)
+        AddToggle("Silent FOV Kör mutatása", "Arany FOV kör a Silent Aim zónához", "ShowSilentFOV", "SAFE", nil, true)
+        AddToggle("Csapat ellenőrzés", "Kihagyja a csapattársakat", "SilentAimTeamCheck", "SAFE", nil, true)
+        AddToggle("Fal ellenőrzés (Wall Check)", "Csak rálátás esetén céloz", "SilentAimWallCheck", "SAFE", nil, true)
+        AddToggle("Autó Üveg Átengedése", "Átengedi a járművek üvegét a Wall Checknél", "IgnoreSilentGlass", "SAFE", nil, true)
+        AddCycleButton("Silent Célpont testrész", { "Head", "UpperTorso", "HumanoidRootPart", "Auto" }, "SilentAimTargetBone", "MEDIUM", nil, true)
+        AddSlider("Silent FOV Méret", 30, 400, 0, " px", "SilentAimFOV", "SAFE", function(v)
+            SilentFOVFrame.Size = UDim2.new(0, v * 2, 0, v * 2)
+            SilentFOVFrame.Position = UDim2.new(0.5, -v, 0.5, -v)
+        end, true)
+        AddSlider("Találati Esély (Hit Chance)", 10, 100, 0, "%", "SilentAimHitChance", "HIGH", nil, true)
+        AddSlider("Előretartás (Prediction)", 0, 0.15, 3, "s", "SilentAimPrediction", "MEDIUM", nil, true)
+
+    elseif Config.ActiveTab == "Spawner" then
+        PageTitle.Text = "Urban Reload — Car & Weapon Spawner"
+        AddInfoCard(
+            "FIGYELEM: NAGYON VESZÉLYES MODULOK [EXTREME RISK]",
+            "A végtelen kocsi spawn és a fegyver spawn azonnal feltűnhet a szervernek / adminoknak!",
+            Theme.Red
+        )
+        AddActionButton(
+            "Játék Assetek Újraszkennelése",
+            string.format("Talált kocsik: %d | Talált fegyverek/itemek: %d", #VehicleNames - 1, #WeaponNames - 1),
+            "SZKENNELÉS",
+            "SAFE",
+            function(btn)
+                ScanGameAssets()
+                btn.Text = "FRISSÍTVE!"
+                task.delay(0.8, function() if btn then btn.Text = "SZKENNELÉS" end end)
+                RenderPage()
+            end
+        )
+        AddCycleButton("Kiválasztott Kocsi", function() return VehicleNames end, "SelectedCarName", "HIGH")
+        AddActionButton(
+            "1x Kocsi Spawnolása",
+            "EXTREME RISK: Jármű spawnolása előtted (magas ban kockázat!)",
+            "SPAWN CAR",
+            "EXTREME",
+            function(btn)
+                local _, msg = SpawnSingleVehicle()
+                btn.Text = "SPAWNED!"
+                task.delay(0.8, function() if btn then btn.Text = "SPAWN CAR" end end)
+            end
+        )
+        AddToggle(
+            "VÉGTELEN KOCSI SPAWNER (LOOP)",
+            "EXTREME RISK / AZONNALI BAN VESZÉLY! Folyamatosan spawnolja a kocsikat!",
+            "InfiniteCarLoop",
+            "EXTREME"
+        )
+        AddSlider("Végtelen Kocsi Időköz", 0.15, 3.0, 2, "s", "CarSpawnInterval", "EXTREME")
+        AddSlider("Kocsi Távolság Előtted", 6, 30, 0, " studs", "CarSpawnOffset", "SAFE")
+
+        AddCycleButton("Kiválasztott Fegyver / Item", function() return WeaponNames end, "SelectedWeaponName", "HIGH")
+        AddActionButton(
+            "Fegyver / Item az Inventory-ba",
+            "HIGH RISK: Berakja a kiválasztott fegyvert/tárgyat a Backpackbe",
+            "GET ITEM",
+            "HIGH",
+            function(btn)
+                local ok = GiveWeaponToInventory(Config.SelectedWeaponName)
+                btn.Text = ok and "BERAKVA!" or "NINCS TALÁLAT"
+                task.delay(0.9, function() if btn then btn.Text = "GET ITEM" end end)
+            end
+        )
+        AddActionButton(
+            "ÖSSZES FEGYVER / ITEM SPAWN",
+            "EXTREME RISK: Minden megtalált Tool/fegyver berakása az inventory-ba",
+            "GIVE ALL",
+            "EXTREME",
+            function(btn)
+                local cnt = GiveAllWeaponsToInventory()
+                btn.Text = tostring(cnt) .. " DB!"
+                task.delay(1.0, function() if btn then btn.Text = "GIVE ALL" end end)
+            end
+        )
+        AddActionButton(
+            "Spawnolt Kocsik / Itemek Törlése",
+            "Eltávolítja az általad spawnolt objektumokat",
+            "CLEAR ALL",
+            "SAFE",
+            function(btn)
+                ClearAllSpawned()
+                btn.Text = "TÖRÖLVE"
+                task.delay(0.8, function() if btn then btn.Text = "CLEAR ALL" end end)
+            end
+        )
+
+    elseif Config.ActiveTab == "ESP" then
+        PageTitle.Text = "Urban Reload — ESP & Customization"
+        AddToggle("ESP Bekapcsolása", "Fő ESP kapcsoló (kliensoldali megjelenítés)", "ESPEnabled", "SAFE")
+        AddToggle("Csak Ellenfelek", "Csapattársak elrejtése", "ESPEnemiesOnly", "SAFE")
+        AddToggle("2D Doboz", "Keret a karakter körül", "ESPBox", "SAFE")
+        AddToggle("Csontváz (Skeleton ESP)", "Összeköti a MeshPart csontokat a karakteren", "ESPSkeleton", "SAFE")
+        AddToggle("Vonalak (Tracers)", "Vonalat húz a célpontokhoz", "ESPTracers", "SAFE")
+        AddCycleButton("Tracer Kiindulópont", { "Bottom", "Center", "Top" }, "TracerOrigin", "SAFE")
+        AddToggle("Életerő Sáv", "HP kijelző bal oldalon", "ESPHealthBar", "SAFE")
+        AddToggle("Név Kiírás", "Játékosnév a doboz felett", "ESPName", "SAFE")
+        AddToggle("Távolság Kiírás", "Távolság (studs) megjelenítése", "ESPDistance", "SAFE")
+        AddToggle("Chams (Highlight)", "Átlátszó kiemelés falon át", "ESPChams", "SAFE")
+        AddCycleButton("Ellenfél Szín", { "Crimson", "NeonPink", "Amber" }, "EnemyColorPreset", "SAFE")
+        AddCycleButton("Csapat Szín", { "Mint", "SkyBlue", "Lime" }, "TeamColorPreset", "SAFE")
+        AddCycleButton("Skeleton Szín", { "White", "Cyan", "Violet" }, "SkeletonColorPreset", "SAFE")
+        AddSlider("ESP Szöveg Méret", 9, 16, 0, " px", "ESPTextSize", "SAFE")
+        AddSlider("Max Távolság", 150, 2000, 0, "", "ESPMaxDistance", "SAFE")
+
+    elseif Config.ActiveTab == "Premium" then
+        PageTitle.Text = "Urban Reload — Premium Hub"
+        if not IsPremium then
+            AddInfoCard("STANDARD FIÓK AKTÍV", "Kulcs beszerzése: " .. DISCORD_INVITE, Theme.Gold)
+        else
+            AddInfoCard("PRÉMIUM STÁTUSZ AKTÍV", "Minden prémium modul feloldva.", Theme.Green)
+        end
+        AddToggle("Hitbox Nagyító", "HIGH RISK: Megnöveli az ellenfelek HumanoidRootPart méretét", "HitboxExpand", "HIGH", function(st)
+            if not st then ResetAllHitboxes() end
+        end, true)
+        AddSlider("Hitbox Méret", 2, 12, 1, " studs", "HitboxSize", "HIGH", nil, true)
+        AddToggle("Legközelebbi Célpont Prioritás", "Előnyben részesíti a közelebbi ellenfeleket", "AutoPriorityClosest", "MEDIUM", nil, true)
+
+    elseif Config.ActiveTab == "Skins" then
+        PageTitle.Text = "Urban Reload — Custom Skin & FOV"
+        AddCycleButton("Karakter MeshPart Skin", { "Default", "NeonViolet", "CyberCyan", "Gold", "Ghost" }, "CustomCharSkin", "SAFE", ApplyCustomSkinsOnce)
+        AddCycleButton("Fegyver Skin", { "Default", "NeonViolet", "CyberCyan", "Gold", "Ghost" }, "CustomWeaponSkin", "SAFE", ApplyCustomSkinsOnce)
+        AddSlider("Kamera FOV", 65, 115, 0, " deg", "CustomFOV", "SAFE", function(v)
+            Camera.FieldOfView = v
+        end)
+
+    elseif Config.ActiveTab == "Movement" then
+        PageTitle.Text = "Urban Reload — Mozgás"
+        AddToggle("Gyorsfutás", "HIGH RISK: A szerver könnyen észleli a gyors futást", "SpeedEnabled", "HIGH")
+        AddSlider("WalkSpeed", 16, 85, 0, "", "WalkSpeed", "HIGH")
+        AddToggle("Magas Ugrás", "MEDIUM RISK: Egyedi JumpPower", "JumpEnabled", "MEDIUM")
+        AddSlider("JumpPower", 50, 160, 0, "", "JumpPower", "MEDIUM")
+        AddToggle("Végtelen Ugrás", "HIGH RISK: Ugrás a levegőben is", "InfiniteJump", "HIGH")
+    end
+end
+
+local Tabs = { "Camlock", "SilentAim", "Spawner", "ESP", "Premium", "Skins", "Movement" }
+local TabBtns = {}
+for _, tName in ipairs(Tabs) do
+    local isPremTab = (tName == "SilentAim" or tName == "Premium")
+    local isRiskTab = (tName == "Spawner")
+    local baseCol = isRiskTab and Theme.Red or (isPremTab and Theme.Gold or Theme.SubText)
+    local activeCol = isRiskTab and Theme.Red or (isPremTab and Theme.Gold or Theme.Accent)
+    local labelTxt = isRiskTab and ("  ! " .. tName) or (isPremTab and ("  ★ " .. tName) or ("  " .. tName))
+
+    local b = Create("TextButton", {
+        Size = UDim2.new(1, 0, 0, 32),
+        BackgroundColor3 = (Config.ActiveTab == tName) and Theme.Card or Theme.Sidebar,
+        Text = labelTxt,
+        TextColor3 = (Config.ActiveTab == tName) and activeCol or baseCol,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        AutoButtonColor = false,
+        ZIndex = 13
+    }, TabList)
+    Corner(b, 7)
+    TabBtns[tName] = b
+    b.MouseButton1Click:Connect(function()
+        Config.ActiveTab = tName
+        for name, btn in pairs(TabBtns) do
+            local prem = (name == "SilentAim" or name == "Premium")
+            local risk = (name == "Spawner")
+            local active = (name == tName)
+            local col = risk and Theme.Red or (prem and Theme.Gold or (active and Theme.Accent or Theme.SubText))
+            Tween(btn, {
+                BackgroundColor3 = active and Theme.Card or Theme.Sidebar,
+                TextColor3 = col
+            }, 0.12)
+        end
+        RenderPage()
+    end)
+end
+
+-- // NATÍV UI ESP + SKELETON + TRACER ELEMEK // --
+local ESPFolder = Create("Folder", { Name = "ESPWidgets" }, ScreenGui)
+local ESPWidgets = {}
+
+local SkeletonPairs = {
+    { "Head", "UpperTorso" },
+    { "UpperTorso", "LowerTorso" },
+    { "UpperTorso", "LeftUpperArm" },
+    { "LeftUpperArm", "LeftLowerArm" },
+    { "LeftLowerArm", "LeftHand" },
+    { "UpperTorso", "RightUpperArm" },
+    { "RightUpperArm", "RightLowerArm" },
+    { "RightLowerArm", "RightHand" },
+    { "LowerTorso", "LeftUpperLeg" },
+    { "LeftUpperLeg", "LeftLowerLeg" },
+    { "LeftLowerLeg", "LeftFoot" },
+    { "LowerTorso", "RightUpperLeg" },
+    { "RightUpperLeg", "RightLowerLeg" },
+    { "RightLowerLeg", "RightFoot" }
+}
+
+local function MakeLineFrame(parent, col, thick, z)
+    return Create("Frame", {
+        BackgroundColor3 = col,
+        BorderSizePixel = 0,
+        Size = UDim2.new(0, 0, 0, thick or 1.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Visible = false,
+        ZIndex = z or 2
+    }, parent)
+end
+
+local function SetLineBetween(frame, p1, p2, col, thick)
+    if not frame then return end
+    local delta = p2 - p1
+    local dist = delta.Magnitude
+    if dist < 1 or dist > 4000 then
+        frame.Visible = false
+        return
+    end
+    frame.Visible = true
+    frame.BackgroundColor3 = col
+    frame.Size = UDim2.new(0, dist, 0, thick or 1.5)
+    frame.Position = UDim2.new(0, (p1.X + p2.X) * 0.5, 0, (p1.Y + p2.Y) * 0.5)
+    frame.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+end
+
+local function GetESPWidget(plr)
+    if ESPWidgets[plr] then return ESPWidgets[plr] end
+    local box = Create("Frame", { BackgroundTransparency = 1, Visible = false, ZIndex = 3 }, ESPFolder)
+    local stroke = Stroke(box, GetEnemyColor(), 1.6)
+    local hpBg = Create("Frame", {
+        Size = UDim2.new(0, 3, 1, 0), Position = UDim2.new(0, -6, 0, 0),
+        BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 3
+    }, box)
+    local hpFill = Create("Frame", {
+        Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Theme.Green, BorderSizePixel = 0, ZIndex = 4
+    }, hpBg)
+    local topLbl = Create("TextLabel", {
+        Size = UDim2.new(0, 240, 0, 18), Position = UDim2.new(0.5, -120, 0, -20),
+        BackgroundTransparency = 1, Text = plr.Name, TextColor3 = Color3.new(1, 1, 1),
+        TextStrokeTransparency = 0.3, Font = Enum.Font.GothamBold, TextSize = Config.ESPTextSize, ZIndex = 4
+    }, box)
+
+    local tracer = MakeLineFrame(ESPFolder, GetEnemyColor(), 1.4, 2)
+    local bones = {}
+    for i = 1, #SkeletonPairs do
+        bones[i] = MakeLineFrame(ESPFolder, GetSkeletonColor(), 1.4, 2)
+    end
+
+    local item = { Box = box, Stroke = stroke, HpBg = hpBg, HpFill = hpFill, Top = topLbl, Tracer = tracer, Bones = bones }
+    ESPWidgets[plr] = item
+    return item
+end
+
+local function HideWidget(w)
+    if not w then return end
+    w.Box.Visible = false
+    w.Tracer.Visible = false
+    for _, b in ipairs(w.Bones) do b.Visible = false end
+end
+
+AddConn(Players.PlayerRemoving:Connect(function(plr)
+    if ESPWidgets[plr] then
+        local w = ESPWidgets[plr]
+        pcall(function() w.Box:Destroy() end)
+        pcall(function() w.Tracer:Destroy() end)
+        for _, b in ipairs(w.Bones) do pcall(function() b:Destroy() end) end
+        ESPWidgets[plr] = nil
+    end
+end))
+
+AddConn(LocalPlayer.CharacterAdded:Connect(function(char)
+    task.wait(0.3)
+    ApplyCustomSkinsOnce()
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        AddConn(hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+            if not Unloaded and Config.SpeedEnabled and hum.WalkSpeed ~= Config.WalkSpeed then
+                hum.WalkSpeed = Config.WalkSpeed
+            end
+        end))
+    end
+end))
+
+local LockedTargetPart = nil
+local LockedTargetPlayer = nil
+
+local function Unload()
+    Unloaded = true
+    Config.InfiniteCarLoop = false
+    pcall(function() RunService:UnbindFromRenderStep("MARCY_UR_CamlockStep") end)
+    if HookInstalled and OldNamecall and type(hookmetamethod) == "function" then
+        pcall(function() hookmetamethod(game, "__namecall", OldNamecall) end)
+    end
+    ResetAllHitboxes()
+    ClearAllSpawned()
+    for _, c in ipairs(Connections) do pcall(function() c:Disconnect() end) end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.Character then
+            local hl = plr.Character:FindFirstChild("MARCY_UR_Cham")
+            if hl then hl:Destroy() end
+        end
+    end
+    pcall(function() ScreenGui:Destroy() end)
+end
+Env.MARCY_UR_Cleanup = Unload
+
+AddConn(UserInputService.InputBegan:Connect(function(inp, gpe)
+    if gpe then return end
+    if inp.KeyCode == Config.ToggleKey and Authenticated then
+        Config.MenuOpen = not Config.MenuOpen
+        MainFrame.Visible = Config.MenuOpen
+    elseif inp.KeyCode == Config.UnloadKey then
+        Unload()
+    end
+end))
+
+AddConn(UserInputService.JumpRequest:Connect(function()
+    if Authenticated and Config.InfiniteJump and LocalPlayer.Character then
+        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end))
+
+-- // VÉGTELEN KOCSI SPAWNER LOOP // --
+task.spawn(function()
+    while not Unloaded do
+        if Authenticated and Config.InfiniteCarLoop then
+            pcall(SpawnSingleVehicle)
+            task.wait(math.max(Config.CarSpawnInterval, 0.15))
+        else
+            task.wait(0.15)
+        end
+    end
+end)
+
+-- // CAMLOCK + SILENT AIM FRISSÍTÉS // --
+AddConn(RunService:BindToRenderStep("MARCY_UR_CamlockStep", Enum.RenderPriority.Camera.Value + 1, function()
+    if Unloaded or not Authenticated then return end
+    Camera = Workspace.CurrentCamera
+    if not Camera then return end
+
+    if IsPremium and Config.SilentAimEnabled then
+        RefreshSilentTarget()
+    else
+        ActiveSilentTargetPart = nil
+        ActiveSilentTargetPlr = nil
+        ActiveSilentPoint = nil
+    end
+
+    local holding = Config.CamlockEnabled and UserInputService:IsMouseButtonPressed(Config.CamlockHoldKey)
+    if holding then
+        if Config.CamlockSticky then
+            if not IsValidTarget(LockedTargetPlayer, LockedTargetPart, Config.CamlockTeamCheck, Config.CamlockWallCheck, Config.IgnoreVehicleGlass) then
+                LockedTargetPart, LockedTargetPlayer = FindBestTargetInFOV(
+                    Config.CamlockFOV,
+                    Config.CamlockTargetBone,
+                    Config.CamlockTeamCheck,
+                    Config.CamlockWallCheck,
+                    Config.IgnoreVehicleGlass
+                )
+            end
+        else
+            LockedTargetPart, LockedTargetPlayer = FindBestTargetInFOV(
+                Config.CamlockFOV,
+                Config.CamlockTargetBone,
+                Config.CamlockTeamCheck,
+                Config.CamlockWallCheck,
+                Config.IgnoreVehicleGlass
+            )
+        end
+
+        if LockedTargetPart then
+            local vel = LockedTargetPart.AssemblyLinearVelocity or Vector3.new(0, 0, 0)
+            local aimPos = LockedTargetPart.Position + (vel * Config.CamlockPrediction)
+            local goalCF = CFrame.lookAt(Camera.CFrame.Position, aimPos)
+            local alpha = math.clamp(Config.CamlockSmoothness, 0.05, 1)
+            Camera.CFrame = (alpha >= 0.99) and goalCF or Camera.CFrame:Lerp(goalCF, alpha)
+        end
+    else
+        LockedTargetPart = nil
+        LockedTargetPlayer = nil
+    end
+end))
+
+AddConn(RunService.RenderStepped:Connect(function()
+    if Unloaded then return end
+    Camera = Workspace.CurrentCamera
+    if not Camera then return end
+    local now = os.clock()
+
+    if LoaderFrame.Visible then
+        local blink = (math.floor(now * 10) % 2 == 0)
+        FlashTitle.TextTransparency = blink and 0.04 or 0.48
+        FlashTitle.TextColor3 = blink and Color3.new(1, 1, 1) or Color3.fromRGB(165, 225, 255)
+        FlashTitleGrad.Rotation = (now * 180) % 360
+        LoaderStroke.Thickness = 1.6 + 1.2 * (0.5 + 0.5 * math.sin(now * 14))
+        return
+    end
+
+    if not Authenticated then return end
+
+    CamFOVFrame.Visible = Config.CamlockEnabled and Config.ShowFOVCircle
+    CamFOVFrame.Size = UDim2.new(0, Config.CamlockFOV * 2, 0, Config.CamlockFOV * 2)
+    CamFOVFrame.Position = UDim2.new(0.5, -Config.CamlockFOV, 0.5, -Config.CamlockFOV)
+
+    SilentFOVFrame.Visible = IsPremium and Config.SilentAimEnabled and Config.ShowSilentFOV
+    SilentFOVFrame.Size = UDim2.new(0, Config.SilentAimFOV * 2, 0, Config.SilentAimFOV * 2)
+    SilentFOVFrame.Position = UDim2.new(0.5, -Config.SilentAimFOV, 0.5, -Config.SilentAimFOV)
+
+    local vp = Camera.ViewportSize
+    local origin2D
+    if Config.TracerOrigin == "Center" then
+        origin2D = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+    elseif Config.TracerOrigin == "Top" then
+        origin2D = Vector2.new(vp.X * 0.5, 0)
+    else
+        origin2D = Vector2.new(vp.X * 0.5, vp.Y)
+    end
+
+    local enemyCol = GetEnemyColor()
+    local teamCol = GetTeamColor()
+    local skelCol = GetSkeletonColor()
+    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            local w = GetESPWidget(plr)
+            local char = plr.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local root = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+            local head = char and (char:FindFirstChild("Head") or root)
+            local isTeam = IsTeammate(plr)
+            local show = Config.ESPEnabled and char and hum and hum.Health > 0 and root and head and not (Config.ESPEnemiesOnly and isTeam)
+            local col = isTeam and teamCol or enemyCol
+
+            local hl = char and char:FindFirstChild("MARCY_UR_Cham")
+            if show and Config.ESPChams then
+                if not hl then hl = Create("Highlight", { Name = "MARCY_UR_Cham" }, char) end
+                hl.FillColor = col
+                hl.OutlineColor = Color3.new(1, 1, 1)
+                hl.FillTransparency = 0.55
+                hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            elseif hl then
+                hl:Destroy()
+            end
+
+            if show then
+                local dist = myRoot and (root.Position - myRoot.Position).Magnitude or 0
+                if dist <= Config.ESPMaxDistance then
+                    local top3D = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.6, 0))
+                    local bot3D = Camera:WorldToViewportPoint(root.Position - Vector3.new(0, 2.8, 0))
+                    if top3D.Z > 0 and bot3D.Z > 0 then
+                        local h = math.clamp(math.abs(bot3D.Y - top3D.Y), 10, 650)
+                        local wPx = h * 0.56
+                        local boxX = top3D.X - (wPx * 0.5)
+                        local boxY = top3D.Y
+
+                        w.Box.Visible = true
+                        w.Box.Size = UDim2.new(0, wPx, 0, h)
+                        w.Box.Position = UDim2.new(0, boxX, 0, boxY)
+                        w.Stroke.Transparency = Config.ESPBox and 0 or 1
+                        w.Stroke.Color = col
+
+                        local hpPct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+                        w.HpBg.Visible = Config.ESPHealthBar
+                        w.HpFill.Size = UDim2.new(1, 0, hpPct, 0)
+                        w.HpFill.Position = UDim2.new(0, 0, 1 - hpPct, 0)
+
+                        w.Top.TextSize = Config.ESPTextSize
+                        w.Top.Visible = Config.ESPName or Config.ESPDistance
+                        if Config.ESPName and Config.ESPDistance then
+                            w.Top.Text = string.format("%s [%d]", plr.Name, math.floor(dist))
+                        elseif Config.ESPName then
+                            w.Top.Text = plr.Name
+                        else
+                            w.Top.Text = string.format("[%d]", math.floor(dist))
+                        end
+
+                        if Config.ESPTracers then
+                            local target2D = Vector2.new(boxX + wPx * 0.5, boxY + h)
+                            SetLineBetween(w.Tracer, origin2D, target2D, col, 1.4)
+                        else
+                            w.Tracer.Visible = false
+                        end
+
+                        if Config.ESPSkeleton then
+                            for i, pair in ipairs(SkeletonPairs) do
+                                local pA = char:FindFirstChild(pair[1])
+                                local pB = char:FindFirstChild(pair[2])
+                                local line = w.Bones[i]
+                                if pA and pB and pA:IsA("BasePart") and pB:IsA("BasePart") then
+                                    local sA, visA = Camera:WorldToViewportPoint(pA.Position)
+                                    local sB, visB = Camera:WorldToViewportPoint(pB.Position)
+                                    if visA and visB and sA.Z > 0 and sB.Z > 0 then
+                                        SetLineBetween(line, Vector2.new(sA.X, sA.Y), Vector2.new(sB.X, sB.Y), skelCol, 1.4)
+                                    else
+                                        line.Visible = false
+                                    end
+                                else
+                                    line.Visible = false
+                                end
+                            end
+                        else
+                            for _, line in ipairs(w.Bones) do line.Visible = false end
+                        end
+                    else
+                        HideWidget(w)
+                    end
+                else
+                    HideWidget(w)
+                end
+            else
+                HideWidget(w)
+            end
+        end
+    end
+end))
+
+AddConn(RunService.Heartbeat:Connect(function()
+    if Unloaded or not Authenticated then return end
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum then
+        if Config.SpeedEnabled then hum.WalkSpeed = Config.WalkSpeed end
+        if Config.JumpEnabled then
+            hum.UseJumpPower = true
+            hum.JumpPower = Config.JumpPower
+        end
+    end
+    if IsPremium and Config.HitboxExpand then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character and not (Config.CamlockTeamCheck and IsTeammate(plr)) then
+                local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    hrp.Size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
+                    hrp.Transparency = 0.82
+                    hrp.CanCollide = false
+                end
+            end
+        end
+    end
+end))
+
+local function StartLoaderAndMenu()
+    Authenticated = true
+    KeyFrame.Visible = false
+    LoaderFrame.Visible = true
+    ScanGameAssets()
+
+    if IsPremium then
+        TierBadge.Text = "URBAN RELOAD // PREMIUM"
+        TierBadge.TextColor3 = Theme.Gold
+        LoaderSub.Text = "URBAN RELOAD // PREMIUM SPAWNER & SILENT AIM"
+    else
+        TierBadge.Text = "URBAN RELOAD // STANDARD"
+        TierBadge.TextColor3 = Theme.AccentBlue
+        LoaderSub.Text = "URBAN RELOAD // SPAWNER, CAMLOCK & ESP"
+    end
+
+    RenderPage()
+
+    task.spawn(function()
+        local dur = 2.6
+        local start = os.clock()
+        while not Unloaded do
+            local pct = math.clamp((os.clock() - start) / dur, 0, 1)
+            BarFill.Size = UDim2.new(math.max(pct, 0.04), 0, 1, 0)
+            LoaderPct.Text = string.format("Loading... %d%%", math.floor(pct * 100))
+            if pct >= 1 then break end
+            task.wait(0.03)
+        end
+        if not Unloaded then
+            LoaderFrame.Visible = false
+            MainFrame.Visible = Config.MenuOpen
+        end
+    end)
+end
+
+local function VerifyKey()
+    local entered = string.gsub(KeyBox.Text or "", "^%s*(.-)%s*$", "%1")
+    if entered == PREMIUM_KEY then
+        IsPremium = true
+        KeyStatus.Text = "Prémium kulcs elfogadva! Indítás..."
+        KeyStatus.TextColor3 = Theme.Gold
+        task.wait(0.25)
+        StartLoaderAndMenu()
+    elseif entered == STANDARD_KEY then
+        IsPremium = false
+        KeyStatus.Text = "Standard kulcs elfogadva! Indítás..."
+        KeyStatus.TextColor3 = Theme.Green
+        task.wait(0.25)
+        StartLoaderAndMenu()
+    else
+        KeyStatus.Text = "Hibás kulcs! Link: " .. DISCORD_INVITE
+        KeyStatus.TextColor3 = Theme.Red
+    end
+end
+
+SubmitKeyBtn.MouseButton1Click:Connect(VerifyKey)
+KeyBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then VerifyKey() end
+end)
